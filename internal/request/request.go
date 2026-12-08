@@ -21,10 +21,13 @@ type RequestLine struct {
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	data, err := io.ReadAll(reader)
 	if err != nil {
-		return nil, errors.New(err.Error())
+		return nil, err
 	}
 	delimeter := []byte("\r\n")
 	index := bytes.Index(data, delimeter)
+	if index == -1 {
+		return nil, errors.New("invalid request line: missing CRLF")
+	}
 
 	reqLine := string(data[:index])
 
@@ -34,17 +37,16 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		return nil, fmt.Errorf("incomplete req line: %s", reqLineArray)
 	}
 
-	version := strings.Split(reqLineArray[2], "/")
-	if len(version) < 1 {
-		return nil, fmt.Errorf("version: %s", version)
+	protocol, version, found := strings.Cut(reqLineArray[2], "/")
+	if !found || protocol != "HTTP" || version == "" {
+		return nil, fmt.Errorf("invalid HTTP version")
 	}
-	v := version[1]
 
 	result := Request{
 		RequestLine: RequestLine{
 			Method:        reqLineArray[0],
 			RequestTarget: reqLineArray[1],
-			HttpVersion:   v,
+			HttpVersion:   version,
 		},
 	}
 
