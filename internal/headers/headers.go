@@ -3,9 +3,12 @@ package headers
 import (
 	"bytes"
 	"fmt"
+	"strings"
 )
 
-type Headers map[string]string
+type Headers struct {
+	headers map[string]string
+}
 
 var ERROR_MALFORMED_FIELD = fmt.Errorf("malformed header")
 var ERROR_MALFORMED_FIELD_NAME = fmt.Errorf("malformed field name")
@@ -13,26 +16,21 @@ var ERROR_MALFORMED_FIELD_VALUE = fmt.Errorf("malformed field value")
 var CRLF = []byte("\r\n")
 var SEPARATOR = []byte(":")
 
-func NewHeaders() Headers {
-	return map[string]string{}
+func NewHeaders() *Headers {
+	return &Headers{
+		headers: map[string]string{},
+	}
 }
 
-func parseHeader(fieldLine []byte) (string, string, error) {
-	before, after, found := bytes.Cut(fieldLine, SEPARATOR)
-	if !found {
-		return "", "", ERROR_MALFORMED_FIELD
-	}
-
-	key := before
-	value := bytes.TrimSpace(after)
-
-	if bytes.HasSuffix(key, []byte(" ")) || bytes.HasPrefix(key, []byte(" ")) {
-		return "", "", ERROR_MALFORMED_FIELD_NAME
-	}
-	return string(key), string(value), nil
+func (h *Headers) Get(name string) string {
+	return h.headers[strings.ToLower(name)]
 }
 
-func (h Headers) Parse(data []byte) (int, bool, error) {
+func (h *Headers) Set(name, value string) {
+	h.headers[strings.ToLower(name)] = value
+}
+
+func (h *Headers) Parse(data []byte) (int, bool, error) {
 	read := 0
 	done := false
 	for {
@@ -53,8 +51,23 @@ func (h Headers) Parse(data []byte) (int, bool, error) {
 		}
 
 		read += idx + len(CRLF)
-		h[key] = value
+		h.Set(key, value)
 	}
 
 	return read, done, nil
+}
+
+func parseHeader(fieldLine []byte) (string, string, error) {
+	before, after, found := bytes.Cut(fieldLine, SEPARATOR)
+	if !found {
+		return "", "", ERROR_MALFORMED_FIELD
+	}
+
+	key := before
+	value := bytes.TrimSpace(after)
+
+	if bytes.HasSuffix(key, []byte(" ")) || bytes.HasPrefix(key, []byte(" ")) {
+		return "", "", ERROR_MALFORMED_FIELD_NAME
+	}
+	return string(key), string(value), nil
 }
