@@ -50,6 +50,11 @@ func (h *Headers) Set(name, value string) {
 	h.headers[strings.ToLower(name)] = value
 }
 
+func (h *Headers) Lookup(name string) (string, bool) {
+	v, ok := h.headers[strings.ToLower(name)]
+	return v, ok
+}
+
 func (h *Headers) Parse(data []byte) (int, bool, error) {
 	read := 0
 	done := false
@@ -70,14 +75,20 @@ func (h *Headers) Parse(data []byte) (int, bool, error) {
 			return read, false, err
 		}
 
-		if !isToken(key) {
+		if key == "" || !isToken(key) {
 			return 0, false, ERROR_INVALD_TOKEN
 		}
 
 		read += idx + len(CRLF)
-		h.Set(key, value)
-	}
+		if v, ok := h.Lookup(key); ok {
+			newVal := v + ", " + value
+			fmt.Printf("New val: %s", newVal)
+			h.Set(key, newVal)
+		} else {
+			h.Set(key, value)
+		}
 
+	}
 	return read, done, nil
 }
 
