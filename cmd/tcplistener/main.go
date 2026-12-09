@@ -1,11 +1,12 @@
 package main
 
 import (
-	"bytes"
+	"bufio"
 	"fmt"
-	"io"
 	"log"
 	"net"
+
+	"github.com/Nika-commits/httpFromTcp/internal/request"
 )
 
 func main() {
@@ -21,48 +22,14 @@ func main() {
 			log.Fatal("connError", err)
 		}
 
-		fmt.Printf("Connection accepted to port: %s\n", conn.RemoteAddr())
+		reader := bufio.NewReader(conn)
 
-		for line := range getLinesChannel(conn) {
-			fmt.Println(line)
-		}
+		req, err := request.RequestFromReader(reader)
 
-		fmt.Printf("Connection closed with port: %s\n", conn.RemoteAddr())
+		fmt.Println("Request line:")
+		fmt.Printf("- Method: %s\n", req.RequestLine.Method)
+		fmt.Printf("- Target: %s\n", req.RequestLine.RequestTarget)
+		fmt.Printf("- Version: %s", req.RequestLine.HttpVersion)
 	}
 
-}
-
-func getLinesChannel(f io.ReadCloser) <-chan string {
-	ch := make(chan string, 1)
-	go func() {
-		defer f.Close()
-		defer close(ch)
-		str := ""
-		buffer := make([]byte, 8)
-		for {
-			n, err := f.Read(buffer)
-			if n == 0 {
-				break
-			}
-			if err != nil {
-				break
-			}
-
-			data := buffer[:n]
-
-			if i := bytes.IndexByte(data, '\n'); i != -1 {
-				str += string(data[:i])
-				data = data[i+1:]
-				ch <- str
-				str = ""
-			}
-			str += string(data)
-		}
-
-		if len(str) != 0 {
-			ch <- str
-		}
-	}()
-
-	return ch
 }
