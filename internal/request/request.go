@@ -1,8 +1,6 @@
 package request
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -10,6 +8,8 @@ import (
 
 type Request struct {
 	RequestLine RequestLine
+	Headers     map[string]string
+	Body        []byte
 }
 
 type RequestLine struct {
@@ -23,32 +23,48 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	delimeter := []byte("\r\n")
-	index := bytes.Index(data, delimeter)
-	if index == -1 {
-		return nil, errors.New("invalid request line: missing CRLF")
+
+	reqLine, _, err := parseRequestLine(string(data))
+	if err != nil {
+		return nil, err
 	}
 
-	reqLine := string(data[:index])
+	return &Request{
+		RequestLine: *reqLine,
+	}, nil
+}
 
-	reqLineArray := strings.Fields(reqLine)
+const (
+	SEPARATOR = "\r\n"
+)
 
-	if len(reqLineArray) != 3 {
-		return nil, fmt.Errorf("incomplete req line: %s", reqLineArray)
+var ERROR_MALFORMED_REQ_LINE = fmt.Errorf("malformed request line")
+var ERROR_UNSUPPORTED_HTTP_VERSION = fmt.Errorf("unsupported http version")
+
+func parseRequestLine(data string) (*RequestLine, string, error) {
+	before, after, ok := strings.Cut(data, SEPARATOR)
+	if !ok {
+		return nil, data, ERROR_MALFORMED_REQ_LINE
 	}
 
-	protocol, version, found := strings.Cut(reqLineArray[2], "/")
-	if !found || protocol != "HTTP" || version == "" {
-		return nil, fmt.Errorf("invalid HTTP version")
+	reqLine := before
+	restOfMsg := after
+
+	parts := strings.Split(reqLine, " ")
+	if len(parts) != 3 {
+		return nil, restOfMsg, ERROR_MALFORMED_REQ_LINE
 	}
 
-	result := Request{
-		RequestLine: RequestLine{
-			Method:        reqLineArray[0],
-			RequestTarget: reqLineArray[1],
-			HttpVersion:   version,
-		},
+	httpVersion := strings.Split(parts[2], "/")
+	if len(httpVersion) != 2 || httpVersion[0] != "HTTP" || httpVersion[1] != "1.1" {
+		return nil, restOfMsg, ERROR_UNSUPPORTED_HTTP_VERSION
 	}
 
-	return &result, nil
+	rl := &RequestLine{
+		Method:        parts[0],
+		RequestTarget: parts[1],
+		HttpVersion:   httpVersion[1],
+	}
+
+	return rl, restOfMsg, nil
 }
