@@ -17,7 +17,7 @@ func TestHeadersParser(t *testing.T) {
 	require.NotNil(t, headers)
 	assert.Equal(t, "localhost:42069", headers.Get("Host"))
 	assert.Equal(t, "barbar", headers.Get("FooFoo"))
-	assert.Equal(t, "", headers.Get("MissingKey"))
+	assert.Equal(t, "", headers.Get("Misi"))
 	assert.Equal(t, 50, n)
 	assert.True(t, done)
 
@@ -29,5 +29,12 @@ func TestHeadersParser(t *testing.T) {
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
 
-	// Test: Valid Don
+	//Test: Invalid Token
+	headers = NewHeaders()
+	data = []byte("H©st: localhost:42069\r\n\r\n")
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
 }

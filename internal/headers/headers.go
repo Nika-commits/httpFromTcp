@@ -13,6 +13,7 @@ type Headers struct {
 var ERROR_MALFORMED_FIELD = fmt.Errorf("malformed header")
 var ERROR_MALFORMED_FIELD_NAME = fmt.Errorf("malformed field name")
 var ERROR_MALFORMED_FIELD_VALUE = fmt.Errorf("malformed field value")
+var ERROR_INVALD_TOKEN = fmt.Errorf("invalid token")
 var CRLF = []byte("\r\n")
 var SEPARATOR = []byte(":")
 
@@ -20,6 +21,25 @@ func NewHeaders() *Headers {
 	return &Headers{
 		headers: map[string]string{},
 	}
+}
+
+func isToken(str string) bool {
+	for _, ch := range str {
+		found := false
+		if ch >= 'A' && ch <= 'Z' ||
+			ch >= 'a' && ch <= 'z' ||
+			ch >= '0' && ch <= '9' {
+			found = true
+		}
+		switch ch {
+		case '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~':
+			found = true
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func (h *Headers) Get(name string) string {
@@ -48,6 +68,10 @@ func (h *Headers) Parse(data []byte) (int, bool, error) {
 		key, value, err := parseHeader(data[read : read+idx])
 		if err != nil {
 			return read, false, err
+		}
+
+		if !isToken(key) {
+			return 0, false, ERROR_INVALD_TOKEN
 		}
 
 		read += idx + len(CRLF)
