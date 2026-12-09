@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"log"
 	"net"
@@ -22,9 +21,10 @@ func main() {
 			log.Fatal("connError", err)
 		}
 
-		reader := bufio.NewReader(conn)
-
-		req, err := request.RequestFromReader(reader)
+		req, err := request.RequestFromReader(conn)
+		if err != nil {
+			log.Fatal("error", err)
+		}
 
 		fmt.Println("Request line:")
 		fmt.Printf("- Method: %s\n", req.RequestLine.Method)
