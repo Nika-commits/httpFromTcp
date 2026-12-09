@@ -1,15 +1,17 @@
 package request
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
-	"strings"
 )
 
 type Request struct {
 	RequestLine RequestLine
 	Headers     map[string]string
 	Body        []byte
+	state       parserState
 }
 
 type RequestLine struct {
@@ -18,53 +20,112 @@ type RequestLine struct {
 	Method        string
 }
 
-func RequestFromReader(reader io.Reader) (*Request, error) {
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, err
-	}
-
-	reqLine, _, err := parseRequestLine(string(data))
-	if err != nil {
-		return nil, err
-	}
-
-	return &Request{
-		RequestLine: *reqLine,
-	}, nil
-}
-
-const (
-	SEPARATOR = "\r\n"
-)
-
 var ERROR_MALFORMED_REQ_LINE = fmt.Errorf("malformed request line")
 var ERROR_UNSUPPORTED_HTTP_VERSION = fmt.Errorf("unsupported http version")
+var ERROR_REQUEST_IN_ERROR_STATE = fmt.Errorf("error: trying to read data in a done state")
+var ERROR_UNKNOWN_SIZE = fmt.Errorf("error: unknown size")
+var SEPARATOR = []byte("\r\n")
+var HTTP_VERSION = []byte("HTTP/1.1")
 
-func parseRequestLine(data string) (*RequestLine, string, error) {
-	before, after, ok := strings.Cut(data, SEPARATOR)
+type parserState string
+
+const (
+	StateInit  parserState = "init"
+	StateDone  parserState = "done"
+	StateError parserState = "error"
+	BufferSize int         = 1024
+)
+
+func newRequest() *Request {
+	return &Request{
+		state: StateInit,
+	}
+}
+
+func (r *Request) parse(data []byte) (int, error) {
+	read := 0
+	for {
+		switch r.state {
+		case StateError:
+			return 0, ERROR_REQUEST_IN_ERROR_STATE
+
+		case StateInit:
+			rl, parsedBytes, err := parseRequestLine(data[read:])
+			if err != nil {
+				return 0, err
+			}
+
+			if parsedBytes == 0 {
+				return 0, nil
+			}
+
+			r.RequestLine = *rl
+			read += parsedBytes
+
+			r.state = StateDone
+			return parsedBytes, nil
+
+		case StateDone:
+			return 0, ERROR_REQUEST_IN_ERROR_STATE
+		}
+	}
+}
+func (r *Request) done() bool {
+	return r.state == StateDone || r.state == StateError
+}
+
+func RequestFromReader(reader io.Reader) (*Request, error) {
+	request := newRequest()
+	buf := make([]byte, BufferSize)
+	bufLen := 0
+
+	for !request.done() {
+		if bufLen == len(buf) {
+			newBuf := make([]byte, len(buf)*2)
+			copy(newBuf, buf)
+			buf = newBuf
+		}
+		n, err := reader.Read(buf[bufLen:])
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, err
+		}
+		bufLen += n
+		readBytes, err := request.parse(buf[:bufLen])
+		if err != nil {
+			return nil, err
+		}
+
+		copy(buf, buf[readBytes:bufLen])
+		bufLen -= readBytes
+
+	}
+	return request, nil
+}
+
+func parseRequestLine(data []byte) (*RequestLine, int, error) {
+	reqLine, _, ok := bytes.Cut(data, SEPARATOR)
 	if !ok {
-		return nil, data, ERROR_MALFORMED_REQ_LINE
+		return nil, 0, nil
 	}
 
-	reqLine := before
-	restOfMsg := after
-
-	parts := strings.Split(reqLine, " ")
+	read := len(reqLine) + len(SEPARATOR)
+	parts := bytes.Split(reqLine, []byte(" "))
 	if len(parts) != 3 {
-		return nil, restOfMsg, ERROR_MALFORMED_REQ_LINE
+		return nil, 0, ERROR_MALFORMED_REQ_LINE
 	}
 
-	httpVersion := strings.Split(parts[2], "/")
-	if len(httpVersion) != 2 || httpVersion[0] != "HTTP" || httpVersion[1] != "1.1" {
-		return nil, restOfMsg, ERROR_UNSUPPORTED_HTTP_VERSION
+	if !bytes.Equal(parts[2], HTTP_VERSION) {
+		return nil, len(reqLine), ERROR_UNSUPPORTED_HTTP_VERSION
 	}
 
 	rl := &RequestLine{
-		Method:        parts[0],
-		RequestTarget: parts[1],
-		HttpVersion:   httpVersion[1],
+		Method:        string(parts[0]),
+		RequestTarget: string(parts[1]),
+		HttpVersion:   "1.1",
 	}
 
-	return rl, restOfMsg, nil
+	return rl, read, nil
 }
