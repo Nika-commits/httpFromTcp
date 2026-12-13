@@ -61,6 +61,7 @@ func (h *Headers) Parse(data []byte) (int, bool, error) {
 	for {
 		idx := bytes.Index(data[read:], CRLF)
 		if idx == -1 {
+			// return 0, false, nil
 			break
 		}
 

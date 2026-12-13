@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/Nika-commits/httpFromTcp/internal/headers"
 )
 
 type Request struct {
 	RequestLine RequestLine
-	Headers     map[string]string
-	Body        []byte
+	Headers     *headers.Headers
 	state       parserState
 }
 
@@ -30,27 +31,31 @@ var HTTP_VERSION = []byte("HTTP/1.1")
 type parserState string
 
 const (
-	StateInit  parserState = "init"
-	StateDone  parserState = "done"
-	StateError parserState = "error"
-	BufferSize int         = 1024
+	StateInit    parserState = "init"
+	StateDone    parserState = "done"
+	StateError   parserState = "error"
+	StateHeaders parserState = "headers"
+	BufferSize   int         = 1024
 )
 
 func newRequest() *Request {
 	return &Request{
-		state: StateInit,
+		state:   StateInit,
+		Headers: headers.NewHeaders(),
 	}
 }
 
 func (r *Request) parse(data []byte) (int, error) {
 	read := 0
 	for {
+		currentData := data[read:]
+
 		switch r.state {
 		case StateError:
 			return 0, ERROR_REQUEST_IN_ERROR_STATE
 
 		case StateInit:
-			rl, parsedBytes, err := parseRequestLine(data[read:])
+			rl, parsedBytes, err := parseRequestLine(currentData)
 			if err != nil {
 				return 0, err
 			}
@@ -61,15 +66,30 @@ func (r *Request) parse(data []byte) (int, error) {
 
 			r.RequestLine = *rl
 			read += parsedBytes
+			r.state = StateHeaders
 
-			r.state = StateDone
-			return parsedBytes, nil
+		case StateHeaders:
+			n, done, err := r.Headers.Parse(currentData)
+			if err != nil {
+				return 0, err
+			}
+			if n == 0 {
+				return read, nil
+			}
+			read += n
+
+			if done {
+				r.state = StateDone
+			}
 
 		case StateDone:
-			return 0, ERROR_REQUEST_IN_ERROR_STATE
+			return read, nil
+		default:
+			panic("should not reach here ever")
 		}
 	}
 }
+
 func (r *Request) done() bool {
 	return r.state == StateDone || r.state == StateError
 }
