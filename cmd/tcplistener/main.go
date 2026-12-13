@@ -29,7 +29,12 @@ func main() {
 		fmt.Println("Request line:")
 		fmt.Printf("- Method: %s\n", req.RequestLine.Method)
 		fmt.Printf("- Target: %s\n", req.RequestLine.RequestTarget)
-		fmt.Printf("- Version: %s", req.RequestLine.HttpVersion)
+		fmt.Printf("- Version: %s\n", req.RequestLine.HttpVersion)
+		fmt.Println("Headers:")
+		req.Headers.ForEach(func(key, val string) {
+			fmt.Printf("- %s: %s\n", key, val)
+		})
+
 	}
 
 }

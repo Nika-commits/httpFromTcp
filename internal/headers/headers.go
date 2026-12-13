@@ -55,6 +55,12 @@ func (h *Headers) Set(name, value string) {
 	}
 }
 
+func (h *Headers) ForEach(cb func(k, v string)) {
+	for key, value := range h.headers {
+		cb(key, value)
+	}
+}
+
 func (h *Headers) Parse(data []byte) (int, bool, error) {
 	read := 0
 	done := false
