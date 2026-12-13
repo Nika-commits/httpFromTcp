@@ -12,6 +12,7 @@ import (
 type Request struct {
 	RequestLine RequestLine
 	Headers     *headers.Headers
+	Body        []byte
 	state       parserState
 }
 
@@ -35,6 +36,7 @@ const (
 	StateDone    parserState = "done"
 	StateError   parserState = "error"
 	StateHeaders parserState = "headers"
+	StateBody    parserState = "body"
 	BufferSize   int         = 1024
 )
 
@@ -79,8 +81,10 @@ func (r *Request) parse(data []byte) (int, error) {
 			read += n
 
 			if done {
-				r.state = StateDone
+				r.state = StateBody
 			}
+
+		case StateBody:
 
 		case StateDone:
 			return read, nil

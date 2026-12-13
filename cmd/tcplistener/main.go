@@ -25,7 +25,6 @@ func main() {
 		if err != nil {
 			log.Fatal("error", err)
 		}
-
 		fmt.Println("Request line:")
 		fmt.Printf("- Method: %s\n", req.RequestLine.Method)
 		fmt.Printf("- Target: %s\n", req.RequestLine.RequestTarget)
