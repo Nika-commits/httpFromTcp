@@ -2,9 +2,9 @@ package request
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/Nika-commits/httpFromTcp/internal/headers"
 )
@@ -40,10 +40,23 @@ const (
 	BufferSize   int         = 1024
 )
 
+func getIntHeader(h *headers.Headers, name string, defaultValue int) int {
+	valueStr, exists := h.Get(name)
+	if !exists {
+		return defaultValue
+	}
+	value, err := strconv.Atoi(valueStr)
+	if err != nil {
+		return defaultValue
+	}
+	return value
+}
+
 func newRequest() *Request {
 	return &Request{
 		state:   StateInit,
 		Headers: headers.NewHeaders(),
+		Body:    []byte(""),
 	}
 }
 
@@ -85,6 +98,21 @@ func (r *Request) parse(data []byte) (int, error) {
 			}
 
 		case StateBody:
+			contentLength := getIntHeader(r.Headers, "content-length", 0)
+			if contentLength == 0 {
+				r.state = StateDone
+				break
+			}
+
+			remaining := min(contentLength-len(r.Body), len(currentData))
+			r.Body = append(r.Body, currentData[:remaining]...)
+			read += remaining
+
+			if len(r.Body) == contentLength {
+				r.state = StateDone
+			} else {
+				return read, nil
+			}
 
 		case StateDone:
 			return read, nil
@@ -104,28 +132,20 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	bufLen := 0
 
 	for !request.done() {
-		if bufLen == len(buf) {
-			newBuf := make([]byte, len(buf)*2)
-			copy(newBuf, buf)
-			buf = newBuf
-		}
 		n, err := reader.Read(buf[bufLen:])
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
 			return nil, err
 		}
 		bufLen += n
-		readBytes, err := request.parse(buf[:bufLen])
+		readN, err := request.parse(buf[:bufLen])
 		if err != nil {
 			return nil, err
 		}
 
-		copy(buf, buf[readBytes:bufLen])
-		bufLen -= readBytes
-
+		copy(buf, buf[readN:bufLen])
+		bufLen -= readN
 	}
+
 	return request, nil
 }
 

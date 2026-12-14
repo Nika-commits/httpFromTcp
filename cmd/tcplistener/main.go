@@ -33,7 +33,8 @@ func main() {
 		req.Headers.ForEach(func(key, val string) {
 			fmt.Printf("- %s: %s\n", key, val)
 		})
-
+		fmt.Println("Body:")
+		fmt.Printf("%s", req.Body)
 	}
 
 }

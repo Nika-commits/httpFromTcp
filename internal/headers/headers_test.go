@@ -13,11 +13,16 @@ func TestHeadersParser(t *testing.T) {
 	data := []byte("Host: localhost:42069\r\nFooFoo:      barbar    \r\n\r\n")
 
 	n, done, err := headers.Parse(data)
+
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers.Get("Host"))
-	assert.Equal(t, "barbar", headers.Get("FooFoo"))
-	assert.Equal(t, "", headers.Get("Misi"))
+	host, _ := headers.Get("host")
+	foofoo, _ := headers.Get("FooFoo")
+	misi, _ := headers.Get("Misi")
+
+	assert.Equal(t, "localhost:42069", host)
+	assert.Equal(t, "barbar", foofoo)
+	assert.Equal(t, "", misi)
 	assert.Equal(t, 50, n)
 	assert.True(t, done)
 
@@ -43,6 +48,7 @@ func TestHeadersParser(t *testing.T) {
 	n, done, err = headers.Parse(data)
 	// require.Error(t, err)
 	// assert.Equal(t, 0, n)
-	assert.Equal(t, "localhost:42069, localhost:10882, localhost:10000", headers.Get("Host"))
+	host, _ = headers.Get("host")
+	assert.Equal(t, "localhost:42069, localhost:10882, localhost:10000", host)
 	assert.True(t, done)
 }
