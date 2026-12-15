@@ -1,21 +1,42 @@
 package main
 
 import (
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/Nika-commits/httpFromTcp/internal/request"
+	"github.com/Nika-commits/httpFromTcp/internal/response"
 	"github.com/Nika-commits/httpFromTcp/internal/server"
 )
 
 const PORT = 42069
 
 func main() {
-	server, err := server.Serve(PORT)
+	server, err := server.Serve(PORT, func(w io.Writer, req *request.Request) *server.HandlerError {
+		switch req.RequestLine.RequestTarget {
+		case "/yourproblem":
+			return &server.HandlerError{
+				StatusCode: response.StatusBadRequest,
+				Message:    "our problem is not my problem\n",
+			}
+		case "/myproblem":
+			return &server.HandlerError{
+				StatusCode: response.StatusInternalServerError,
+				Message:    "Woopsie, my bad\n",
+			}
+		default:
+			w.Write([]byte("All good, frfr\n"))
+		}
+		return nil
+	})
+
 	if err != nil {
 		log.Fatal(err)
 	}
+
 	defer server.Close()
 	log.Println("Server started on port ", PORT)
 
