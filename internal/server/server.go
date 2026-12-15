@@ -2,19 +2,28 @@ package server
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"sync/atomic"
 
+	"github.com/Nika-commits/httpFromTcp/internal/request"
 	"github.com/Nika-commits/httpFromTcp/internal/response"
 )
+
+type HandlerError struct {
+	statusCode int16
+	message    string
+}
+
+type Handler func(w io.Writer, req *request.Request) *HandlerError
 
 type Server struct {
 	listener net.Listener
 	closed   atomic.Bool
 }
 
-func Serve(port int) (*Server, error) {
+func Serve(port int, handler Handler) (*Server, error) {
 	add := fmt.Sprintf(":%d", port)
 	l, err := net.Listen("tcp", add)
 	if err != nil {
@@ -56,5 +65,8 @@ func (s *Server) handle(conn net.Conn) {
 	headers := response.GetDefaultHeades(0)
 	response.WriteStatusLine(conn, response.StatusOK)
 	response.WriteHeaders(conn, headers)
-	// conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nHello World!\n"))
+}
+
+func (h *HandlerError) handle(w *io.Writer) {
+
 }
