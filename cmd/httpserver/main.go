@@ -20,7 +20,7 @@ func main() {
 		case "/yourproblem":
 			return &server.HandlerError{
 				StatusCode: response.StatusBadRequest,
-				Message:    "our problem is not my problem\n",
+				Message:    "Your problem is not my problem\n",
 			}
 		case "/myproblem":
 			return &server.HandlerError{

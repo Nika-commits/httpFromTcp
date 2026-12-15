@@ -65,25 +65,28 @@ func (s *Server) listen() {
 
 func (s *Server) writeTo(conn net.Conn) {
 	defer conn.Close()
-	headers := response.GetDefaultHeades(0)
 	r, err := request.RequestFromReader(conn)
+	headers := response.GetDefaultHeades(0)
 	if err != nil {
 		response.WriteStatusLine(conn, response.StatusBadRequest)
 		response.WriteHeaders(conn, headers)
 		return
+
 	}
-	buf := bytes.NewBuffer([]byte{})
-	handlerError := s.handler(buf, r)
+	writerBuf := bytes.NewBuffer([]byte{})
+	var body []byte = nil
+	var status response.StatusCode = response.StatusOK
+	handlerError := s.handler(writerBuf, r)
+
 	if handlerError != nil {
-		response.WriteStatusLine(conn, response.StatusBadRequest)
-		response.WriteHeaders(conn, headers)
-		conn.Write([]byte(handlerError.Message))
+		status = handlerError.StatusCode
+		body = []byte(handlerError.Message)
+	} else {
+		body = writerBuf.Bytes()
 	}
 
-	body := buf.Bytes()
 	headers.Replace("Content-Length", fmt.Sprintf("%d", len(body)))
-	response.WriteStatusLine(conn, response.StatusOK)
+	response.WriteStatusLine(conn, status)
 	response.WriteHeaders(conn, headers)
-
 	conn.Write(body)
 }
