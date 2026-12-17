@@ -64,7 +64,6 @@ func (w *Writer) WriteHeaders(headers headers.Headers) error {
 func (w *Writer) WriteBody(p []byte) (int, error) {
 	n, err := w.writer.Write(p)
 	return n, err
-
 }
 
 func GetDefaultHeades(contentLen int) *headers.Headers {
