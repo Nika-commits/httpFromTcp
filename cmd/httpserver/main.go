@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"log"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Nika-commits/httpFromTcp/internal/headers"
 	"github.com/Nika-commits/httpFromTcp/internal/request"
 	"github.com/Nika-commits/httpFromTcp/internal/response"
 	"github.com/Nika-commits/httpFromTcp/internal/server"
@@ -17,7 +19,7 @@ import (
 const PORT = 42069
 
 func main() {
-	server, err := server.Serve(PORT, func(w *response.Writer, req *request.Request) *server.HandlerError {
+	server, err := server.Serve(PORT, func(w *response.Writer, req *request.Request) {
 		h := response.GetDefaultHeades(0)
 		body := respond200()
 		status := response.StatusOK
@@ -32,8 +34,16 @@ func main() {
 			body = respond500()
 			status = response.StatusInternalServerError
 
-		case strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/stream"):
-			// path := strings.TrimPrefix(target, "/httpbin/")
+		case target == "/video":
+			v, _ := os.ReadFile("assets/vim.mp4")
+			h.Replace("Content-Type", "video/mp4")
+			h.Replace("content-length", fmt.Sprintf("%d", len(v)))
+			w.WriteStatusLine(response.StatusOK)
+			w.WriteHeaders(*h)
+			w.WriteBody(v)
+			return
+
+		case strings.HasPrefix(target, "/httpbin/"):
 			res, err := http.Get("https://httpbingo.org/" + target[len("/httpbin"):])
 			if err != nil {
 				body = respond500()
@@ -43,20 +53,35 @@ func main() {
 				h.Delete("Content-Length")
 				h.Set("Transfer-Encoding", "chunked")
 				h.Replace("Content-Type", "text/plain")
+				h.Set("Trailer", "X-Content-SHA256")
+				h.Set("Trailer", "X-Content-Length")
 				w.WriteHeaders(*h)
 
+				fullbody := []byte{}
 				for {
 					data := make([]byte, 32)
 					n, err := res.Body.Read(data)
+					if n > 0 {
+						fullbody = append(fullbody, data[:n]...)
+						w.WriteBody(fmt.Appendf(nil, "%x\r\n", n))
+						w.WriteBody(data[:n])
+						w.WriteBody([]byte("\r\n"))
+					}
+
 					if err != nil {
 						break
 					}
-					w.WriteBody(fmt.Appendf(nil, "%x\r\n", n))
-					w.WriteBody(data[:n])
-					w.WriteBody([]byte("\r\n"))
 				}
-				w.WriteBody([]byte("0\r\n\r\n"))
+				w.WriteBody([]byte("0\r\n"))
+				trailers := headers.NewHeaders()
+				out := sha256.Sum256(fullbody)
+				trailers.Set("X-Content-Sha256", toStr(out[:]))
+				trailers.Set("X-Content-Length", fmt.Sprintf("%d", len(fullbody)))
+				w.WriteHeaders(*trailers)
+				w.WriteBody([]byte("\r\n"))
+				return
 			}
+
 		default:
 			body = respond200()
 			status = response.StatusOK
@@ -66,7 +91,6 @@ func main() {
 		w.WriteStatusLine(status)
 		w.WriteHeaders(*h)
 		w.WriteBody(body)
-		return nil
 	})
 
 	if err != nil {
@@ -80,6 +104,14 @@ func main() {
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	<-sigChan
 	log.Println("Server gracefully stopped")
+}
+
+func toStr(bytes []byte) string {
+	var out strings.Builder
+	for _, b := range bytes {
+		fmt.Fprintf(&out, "%02x", b)
+	}
+	return out.String()
 }
 
 func respond400() []byte {

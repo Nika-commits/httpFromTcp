@@ -21,7 +21,7 @@ type HandlerError struct {
 	Message    string
 }
 
-type Handler func(w *response.Writer, req *request.Request) *HandlerError
+type Handler func(w *response.Writer, req *request.Request)
 
 func Serve(port int, handler Handler) (*Server, error) {
 	add := fmt.Sprintf(":%d", port)

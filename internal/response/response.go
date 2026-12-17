@@ -66,6 +66,16 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	return n, err
 }
 
+func (w *Writer) WriteTrailers(h headers.Headers) error {
+	b := []byte{}
+	h.ForEach(func(k, v string) {
+		b = fmt.Appendf(b, "%s: %s\r\n", k, v)
+	})
+	b = append(b, "\r\n"...)
+	_, err := w.writer.Write(b)
+	return err
+}
+
 func GetDefaultHeades(contentLen int) *headers.Headers {
 	headers := headers.NewHeaders()
 
