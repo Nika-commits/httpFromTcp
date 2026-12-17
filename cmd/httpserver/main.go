@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/Nika-commits/httpFromTcp/internal/request"
@@ -19,15 +21,42 @@ func main() {
 		h := response.GetDefaultHeades(0)
 		body := respond200()
 		status := response.StatusOK
-		switch req.RequestLine.RequestTarget {
-		case "/yourproblem":
+		target := req.RequestLine.RequestTarget
+
+		switch {
+		case target == "/yourproblem":
 			body = respond400()
 			status = response.StatusBadRequest
 
-		case "/myproblem":
+		case target == "/myproblem":
 			body = respond500()
 			status = response.StatusInternalServerError
 
+		case strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/stream"):
+			// path := strings.TrimPrefix(target, "/httpbin/")
+			res, err := http.Get("https://httpbingo.org/" + target[len("/httpbin"):])
+			if err != nil {
+				body = respond500()
+				status = response.StatusInternalServerError
+			} else {
+				w.WriteStatusLine(response.StatusOK)
+				h.Delete("Content-Length")
+				h.Set("Transfer-Encoding", "chunked")
+				h.Replace("Content-Type", "text/plain")
+				w.WriteHeaders(*h)
+
+				for {
+					data := make([]byte, 32)
+					n, err := res.Body.Read(data)
+					if err != nil {
+						break
+					}
+					w.WriteBody(fmt.Appendf(nil, "%x\r\n", n))
+					w.WriteBody(data[:n])
+					w.WriteBody([]byte("\r\n"))
+				}
+				w.WriteBody([]byte("0\r\n\r\n"))
+			}
 		default:
 			body = respond200()
 			status = response.StatusOK
