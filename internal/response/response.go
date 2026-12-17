@@ -8,15 +8,31 @@ import (
 	"github.com/Nika-commits/httpFromTcp/internal/headers"
 )
 
+type Writer struct {
+	writer io.Writer
+	state  WriterState
+}
+
 type StatusCode int16
+type WriterState string
 
 const (
 	StatusOK                  StatusCode = 200
 	StatusBadRequest          StatusCode = 400
 	StatusInternalServerError StatusCode = 500
+
+	WritingStatusLine WriterState = "writeStatusLine"
+	WritingHeaders    WriterState = "writeHeaders"
+	WritingBody       WriterState = "WriteBody"
 )
 
-func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{
+		writer: w,
+	}
+}
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
 	msg := []byte{}
 	switch statusCode {
 	case StatusOK:
@@ -29,9 +45,26 @@ func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
 		return fmt.Errorf("unrecognized status code: %d", statusCode)
 	}
 
-	_, err := w.Write(msg)
-	_, err = w.Write([]byte("\r\n"))
+	_, err := w.writer.Write(msg)
+	_, err = w.writer.Write([]byte("\r\n"))
 	return err
+}
+
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
+	b := []byte{}
+	headers.ForEach(func(k, v string) {
+		b = fmt.Appendf(b, "%s: %s\r\n", k, v)
+	})
+	b = append(b, "\r\n"...)
+	_, err := w.writer.Write(b)
+	return err
+
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	n, err := w.writer.Write(p)
+	return n, err
+
 }
 
 func GetDefaultHeades(contentLen int) *headers.Headers {
@@ -42,14 +75,4 @@ func GetDefaultHeades(contentLen int) *headers.Headers {
 	headers.Set("Content-Type", "text/plain")
 
 	return headers
-}
-
-func WriteHeaders(w io.Writer, headers *headers.Headers) error {
-	b := []byte{}
-	headers.ForEach(func(k, v string) {
-		b = fmt.Appendf(b, "%s: %s\r\n", k, v)
-	})
-	b = append(b, "\r\n"...)
-	_, err := w.Write(b)
-	return err
 }

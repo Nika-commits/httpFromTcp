@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"sync/atomic"
@@ -23,7 +22,7 @@ type HandlerError struct {
 	Message    string
 }
 
-type Handler func(w io.Writer, req *request.Request) *HandlerError
+type Handler func(w *response.Writer, req *request.Request) *HandlerError
 
 func Serve(port int, handler Handler) (*Server, error) {
 	add := fmt.Sprintf(":%d", port)
@@ -65,6 +64,7 @@ func (s *Server) listen() {
 
 func (s *Server) writeTo(conn net.Conn) {
 	defer conn.Close()
+	w := response.NewWriter()
 	r, err := request.RequestFromReader(conn)
 	headers := response.GetDefaultHeades(0)
 	if err != nil {
